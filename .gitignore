@@ -1,0 +1,21 @@
+# Local configuration and secrets
+config.json
+.env
+secrets/
+# Runtime data: browser profiles, recordings, transcripts, reports
+state/
+runs/
+*.webm
+*.ogg
+*.wav
+*.mp3
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/

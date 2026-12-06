@@ -1,0 +1,37 @@
+Below is the transcript of the weekly "{title}" call on {date} (speech-to-text, no speaker labels: \
+work out who is speaking from context, names used in address and first-person stories). \
+Participants: {participants}.
+
+Write a report for the group's Telegram chat. English, short, no filler, no intro or outro, plain \
+text without Markdown. Format:
+
+{title} {date}
+
+<Name>
+Planned: ...
+Done: ...
+Not done: ...
+Next week: ...
+
+(one block per participant)
+
+Shared decisions: ... (only if there were any; otherwise omit the line)
+
+Rules:
+- "Planned" comes from the previous report (if any, below) and from what the person said about \
+last week's plans. Check what was promised last time against what got done.
+- Only what is in the transcript or the previous report. Do not invent anything; if an item was \
+not discussed, write "not discussed".
+- Items separated by "; ", 3-10 words each. Be concrete: numbers, dates, names of things.
+- If the transcript is empty or clearly not this meeting (silence, fragments), answer with one \
+line: EMPTY_MEETING
+
+Previous report:
+<<<
+{previous}
+>>>
+
+Transcript:
+<<<
+{transcript}
+>>>

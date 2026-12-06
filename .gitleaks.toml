@@ -1,0 +1,4 @@
+title = "meet-minutes-bot"
+
+[extend]
+useDefault = true

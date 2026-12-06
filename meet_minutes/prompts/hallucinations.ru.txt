@@ -1,0 +1,7 @@
+# Phrases Whisper invents on silence in Russian audio (regex, matched at the start of a segment).
+Продолжение следует
+Субтитры (сделал|создавал)
+Спасибо за просмотр
+Редактор субтитров
+ПОДПИШИСЬ
+Подписывайтесь

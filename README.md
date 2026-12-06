@@ -1,0 +1,146 @@
+# meet-minutes-bot
+
+A small self-hosted bot for a recurring group call on Google Meet. It joins the call, records the
+audio, transcribes it with any Whisper-compatible speech-to-text API, asks an LLM for short
+per-person minutes ("planned / done / not done / next") and posts them to a Telegram chat.
+
+It was built for a weekly accountability group, where each member reports what they planned, what
+they did and what comes next. The next report is compared with the previous one, so promises that
+were not kept show up.
+
+```
+systemd timer -> meet-minutes run
+   |-- optional: Google Calendar lookup of the event and its Meet link
+   |-- recorder: Chromium (Playwright, headful under Xvfb) joins the call and records the remote
+   |             WebRTC audio inside the page (no PulseAudio needed) -> runs/<date>/audio.webm
+   |-- transcribe: ffmpeg splits the audio, an OpenAI-compatible /audio/transcriptions API
+   |               (Groq, OpenAI, a local whisper server, ...) -> transcript.txt
+   |-- report: an LLM (OpenAI-compatible API or any CLI such as `claude -p`) -> report.txt
+   '-- send: Telegram Bot API sendMessage (or outbox.txt in dry mode)
+```
+
+## Limitations
+
+- **No speaker diarization.** The transcript is a single stream of text. The LLM works out who said
+  what from names, forms of address and first-person stories. This works well enough when people
+  take turns reporting, but it can get speakers wrong.
+- Google Meet only. The join flow depends on the Meet UI in English; if Google changes button labels,
+  update `JOIN_LABELS` in `meet_minutes/recorder.py`.
+- Someone in the call has to admit the bot unless its Google account is invited to the event.
+  Anonymous guests are often refused, so a signed-in bot account (see below) is strongly recommended.
+- Google may ask a signed-in profile to verify the account again from time to time, especially from
+  data-center IPs. `proxy` lets the browser use a residential connection.
+- Tell the other participants that the call is recorded. Recording laws differ by country.
+
+## Install
+
+Requirements: Python 3.10+, ffmpeg, Xvfb (for a server without a display), and a Telegram bot.
+
+```sh
+git clone https://github.com/vladmesh/meet-minutes-bot.git ~/meet-minutes
+cd ~/meet-minutes
+python3 -m venv .venv
+.venv/bin/pip install -e .            # add '.[calendar]' for the Google Calendar lookup
+.venv/bin/playwright install --with-deps chromium
+sudo apt install ffmpeg xvfb          # or your distribution's equivalent
+
+cp config.example.json config.json
+cp .env.example .env && chmod 600 .env   # fill in the keys
+```
+
+### Bot Google account
+
+Create a separate Google account for the bot and invite it to the recurring event. Then sign it
+into the bot's browser profile once:
+
+```sh
+.venv/bin/meet-minutes login          # opens Chromium with google_profile; sign in by hand
+```
+
+On a headless server, run this step over VNC or X forwarding, or sign in on a desktop and copy the
+profile directory to the server. Check that the bot reaches the join button without joining:
+
+```sh
+xvfb-run -a .venv/bin/meet-minutes record --url https://meet.google.com/abc-defg-hij --out runs/probe --probe
+```
+
+### Telegram
+
+Create a bot with @BotFather, put its token into `.env` as `TELEGRAM_BOT_TOKEN`, and add the bot to
+the group. Set `telegram_chat_id` (for example `-1001234567890`) or `telegram_chat_link` (a link to
+any message in the group, `https://t.me/c/<id>/<msg>`), then check it:
+
+```sh
+.venv/bin/meet-minutes check-chat
+```
+
+Reports are only posted when `"live": true`. Until then they go to `runs/<date>/outbox.txt`.
+
+## Configuration
+
+`config.json` holds no secrets. Keys go into `.env` next to it, or into the environment.
+
+| key | meaning |
+| --- | --- |
+| `meet_url` | Meet link; also the fallback when the calendar event has none |
+| `meeting_title`, `participants` | used in the speech-to-text hint and in the report |
+| `bot_name` | the name shown when joining as an anonymous guest |
+| `google_profile` | Chromium profile directory of the signed-in bot account |
+| `proxy` | optional proxy for the browser, e.g. `socks5://127.0.0.1:1080` |
+| `timezone` | names run directories and anchors the calendar window |
+| `calendar` | optional: `{"token_file", "calendar_id", "query", "attendee_emails"}` (see `meet_minutes/gcal.py`) |
+| `stt_base_url`, `stt_model`, `stt_fallback_model`, `language` | speech to text (`STT_API_KEY`) |
+| `report_language`, `report_prompt_file` | prompt template (`meet_minutes/prompts/report.<lang>.txt`; `en` and `ru` included) |
+| `llm` | report backend, see below |
+| `telegram_chat_id` / `telegram_chat_link`, `live` | delivery (`TELEGRAM_BOT_TOKEN`) |
+| `on_finish_command` | optional shell hook after each scheduled run (`RUN_DIR`, `RUN_STATUS`), e.g. `examples/on_finish.sh` |
+
+### Report backends
+
+```jsonc
+// Any OpenAI-compatible chat API (OpenAI, Groq, OpenRouter, a local vLLM or Ollama server); key in LLM_API_KEY
+"llm": {"backend": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"}
+
+// Any program that reads the prompt on stdin and prints the report, e.g. the Claude Code CLI
+"llm": {"backend": "command", "command": ["claude", "-p", "--output-format", "text"]}
+```
+
+## Running
+
+```sh
+meet-minutes run [--dry]              # the whole scheduled flow
+meet-minutes record --out runs/X      # only join and record
+meet-minutes process runs/X [--live]  # transcribe + report + send an existing recording
+meet-minutes transcribe|report|send runs/X
+```
+
+`run` finds the meeting (calendar or `meet_url`), joins with retries for `join_retry_minutes` (Meet
+refuses knocks while the call is still empty), records until the call ends, everyone else leaves
+or `max_minutes` passes, and then processes the recording.
+
+### systemd timer
+
+`examples/systemd/` has a user service and timer that start the bot a few minutes before a weekly
+call:
+
+```sh
+cp examples/systemd/meet-minutes.* ~/.config/systemd/user/
+# edit the paths, the day, the time and the time zone
+systemctl --user daemon-reload
+systemctl --user enable --now meet-minutes.timer
+loginctl enable-linger "$USER"        # keep user timers running without a login session
+journalctl --user -u meet-minutes     # logs
+```
+
+## Development
+
+```sh
+pip install -e '.[dev]'
+ruff check .
+pytest                                    # unit tests on synthetic data, no network
+xvfb-run -a python scripts/selftest_capture.py /tmp/selftest   # in-page recorder over a local WebRTC loopback
+```
+
+## License
+
+[AGPL-3.0-only](LICENSE)

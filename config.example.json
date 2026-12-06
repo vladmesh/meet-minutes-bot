@@ -1,0 +1,32 @@
+{
+  "runs_dir": "runs",
+  "timezone": "UTC",
+
+  "meet_url": "https://meet.google.com/abc-defg-hij",
+  "meeting_title": "Weekly sync",
+  "participants": ["Alice", "Bob", "Carol"],
+  "bot_name": "Meeting recorder",
+  "google_profile": "state/google-profile",
+  "proxy": null,
+  "admit_timeout_minutes": 20,
+  "join_retry_minutes": 20,
+  "max_minutes": 120,
+
+  "calendar": null,
+
+  "stt_base_url": "https://api.groq.com/openai/v1",
+  "stt_model": "whisper-large-v3-turbo",
+  "stt_fallback_model": "whisper-large-v3",
+  "language": "en",
+  "chunk_seconds": 300,
+
+  "report_language": null,
+  "report_prompt_file": null,
+  "llm": {"backend": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+
+  "telegram_chat_id": null,
+  "telegram_chat_link": null,
+  "live": false,
+
+  "on_finish_command": null
+}

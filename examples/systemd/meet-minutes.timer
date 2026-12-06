@@ -1,0 +1,11 @@
+# Starts the bot a few minutes before the meeting. Adjust the day, time and time zone.
+[Unit]
+Description=meet-minutes-bot: weekly meeting
+
+[Timer]
+OnCalendar=Thu *-*-* 17:55:00 Europe/London
+Persistent=false
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

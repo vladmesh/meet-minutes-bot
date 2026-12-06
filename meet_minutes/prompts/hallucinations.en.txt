@@ -1,0 +1,5 @@
+# Phrases Whisper invents on silence in English audio (regex, matched at the start of a segment).
+Thanks for watching
+Thank you for watching
+Please subscribe
+Subtitles by
