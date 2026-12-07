@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "meet-minutes-bot"
 version = "0.1.0"
-description = "A bot that joins a Google Meet call, records it, transcribes it with a Whisper-compatible API and posts per-person minutes to Telegram."
+description = "A bot for mastermind and accountability groups: joins a Google Meet call, records it, names the speakers from live captions, transcribes it with a Whisper-compatible API and posts per-person minutes to Telegram."
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.10"
+keywords = ["google-meet", "mastermind", "mastermind-group", "accountability", "meeting-minutes", "transcription", "telegram-bot", "whisper"]
 dependencies = ["playwright>=1.40"]
 
 [project.optional-dependencies]

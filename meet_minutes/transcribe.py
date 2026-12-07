@@ -1,8 +1,10 @@
 """audio.webm -> transcript.txt through any OpenAI-compatible speech-to-text endpoint.
 
-The recording is split into mono 16 kHz Opus chunks with ffmpeg (each well under the usual
-25 MB upload limit) and every chunk is sent to `<stt_base_url>/audio/transcriptions`.
-There is no speaker diarization: the transcript is one timestamped stream of text.
+The recording is split into mono 16 kHz Opus pieces with ffmpeg (long silences cut out, each piece
+at most chunk_seconds, well under the usual 25 MB upload limit) and every piece is sent to
+`<stt_base_url>/audio/transcriptions`.
+Speech-to-text has no speaker diarization; when the recorder logged Meet's live captions, every line
+gets the speaker's display name from them (see speakers.py), otherwise the line has no name.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ import uuid
 from importlib import resources
 from pathlib import Path
 
+from . import speakers
 from .config import secret
 
 
@@ -23,16 +26,68 @@ def log(msg: str) -> None:
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
-def split_audio(src: Path, workdir: Path, chunk_seconds: int) -> list[Path]:
+# Silences at least this long are cut out before speech-to-text: Whisper invents text over long
+# silence (the bot joins before the others) and its timestamps drift after it, which would break the
+# alignment with the caption timeline. Every piece keeps its real offset in the recording.
+SILENCE_DB = -50
+SILENCE_SECONDS = 20
+PAD = 0.5
+
+
+def parse_silences(log: str, duration: float) -> list[tuple[float, float]]:
+    """(start, end) of every silence in ffmpeg silencedetect output; an open silence runs to `duration`."""
+    starts = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", log)]
+    ends = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", log)]
+    return [(max(0.0, a), ends[i] if i < len(ends) else duration) for i, a in enumerate(starts)]
+
+
+def speech_regions(silences: list[tuple[float, float]], duration: float,
+                   chunk_seconds: int) -> list[tuple[float, float]]:
+    """The recording minus the long silences, padded a little, cut into pieces of at most chunk_seconds."""
+    regions, pos = [], 0.0
+    for a, b in sorted(silences):
+        if a > pos:
+            regions.append((pos, a))
+        pos = max(pos, b)
+    if duration > pos:
+        regions.append((pos, duration))
+    out = []
+    for a, b in regions:
+        a, b = max(0.0, a - PAD), min(duration, b + PAD)
+        if b - a < 0.3:
+            continue
+        while b - a > chunk_seconds:
+            out.append((a, a + chunk_seconds))
+            a += chunk_seconds
+        out.append((a, b))
+    return out
+
+
+def split_audio(src: Path, workdir: Path, chunk_seconds: int) -> list[tuple[Path, float]]:
+    """Mono 16 kHz Opus pieces of the speech in `src` and their offsets (seconds) in the recording.
+
+    MediaRecorder's webm has gaps in its timestamps when the input is silent; aresample=async fills them
+    with silence, so a sample position in the WAV is the real time since the recording started (the
+    caption timeline depends on it)."""
     workdir.mkdir(exist_ok=True)
     for old in workdir.glob("part-*.ogg"):
         old.unlink()
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
-           "-ac", "1", "-ar", "16000", "-c:a", "libopus", "-b:a", "24k",
-           "-f", "segment", "-segment_time", str(chunk_seconds), "-reset_timestamps", "1",
-           str(workdir / "part-%03d.ogg")]
-    subprocess.run(cmd, check=True, timeout=1800)
-    return sorted(workdir.glob("part-*.ogg"))
+    wav = workdir / "full.wav"
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-i", str(src), "-ac", "1", "-ar", "16000",
+                        "-af", f"aresample=async=1:first_pts=0,silencedetect=noise={SILENCE_DB}dB:d={SILENCE_SECONDS}",
+                        "-c:a", "pcm_s16le",
+                        str(wav)], capture_output=True, text=True, timeout=1800)
+    if r.returncode != 0:
+        raise SystemExit(f"ffmpeg failed: {r.stderr[-500:]}")
+    duration = max(0.0, (wav.stat().st_size - 44) / 32000)
+    parts = []
+    for i, (a, b) in enumerate(speech_regions(parse_silences(r.stderr, duration), duration, chunk_seconds)):
+        out = workdir / f"part-{i:03d}.ogg"
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}",
+                        "-i", str(wav), "-c:a", "libopus", "-b:a", "24k", str(out)], check=True, timeout=600)
+        parts.append((out, a))
+    wav.unlink()
+    return parts
 
 
 def multipart(fields: dict, file_field: str, path: Path) -> tuple[bytes, str]:
@@ -84,24 +139,40 @@ def hallucination_patterns(language: str) -> re.Pattern | None:
     return re.compile("^(" + "|".join(lines) + ")", re.I) if lines else None
 
 
-def clean_segments(chunks: list[dict], chunk_seconds: int, junk: re.Pattern | None = None) -> list[tuple[float, str]]:
-    """Flatten verbose_json responses (one per chunk) into (absolute seconds, text), dropping noise.
+def clean_spans(chunks: list[dict], offsets: list[float] | int,
+                junk: re.Pattern | None = None) -> list[tuple[float, float, str]]:
+    """Flatten verbose_json responses (one per piece) into (start, end, text) in absolute seconds, dropping noise.
+
+    `offsets`: where every piece starts in the recording, or one number for back-to-back pieces of that length.
 
     Dropped: empty text, known silence hallucinations, segments the model marks as non-speech,
     short low-confidence phrases, and the same short phrase repeated (an echo of the prompt).
     """
-    segments: list[tuple[float, str]] = []
+    segments: list[tuple[float, float, str]] = []
     for i, res in enumerate(chunks):
-        offset = i * chunk_seconds
+        offset = i * offsets if isinstance(offsets, (int, float)) else offsets[i]
         for s in res.get("segments") or [{"start": 0, "text": res.get("text", "")}]:
             text = (s.get("text") or "").strip()
             if not text or (junk and junk.match(text)) or s.get("no_speech_prob", 0) > 0.8:
                 continue
             if len(text.split()) <= 3 and s.get("avg_logprob", 0) < -1.0:
                 continue
-            segments.append((offset + float(s.get("start", 0)), text))
-    short = [txt for _, txt in segments if len(txt.split()) <= 3]
-    return [(t, txt) for t, txt in segments if len(txt.split()) > 3 or short.count(txt) < 2]
+            start = offset + float(s.get("start", 0))
+            segments.append((start, offset + float(s.get("end", s.get("start", 0))), text))
+    short = [txt for _, _, txt in segments if len(txt.split()) <= 3]
+    return [seg for seg in segments if len(seg[2].split()) > 3 or short.count(seg[2]) < 2]
+
+
+def clean_segments(chunks: list[dict], offsets: list[float] | int,
+                   junk: re.Pattern | None = None) -> list[tuple[float, str]]:
+    """clean_spans without the end times: (absolute seconds, text)."""
+    return [(s, text) for s, _, text in clean_spans(chunks, offsets, junk)]
+
+
+def transcript_lines(segments: list[tuple[float, float, str]], turns: list[tuple[float, float, str]]) -> list[str]:
+    """Lines "[h:mm:ss] Name: text" when the speaker is known, "[h:mm:ss] text" otherwise."""
+    return [f"[{fmt_ts(t)}] {name}: {text}" if name else f"[{fmt_ts(t)}] {text}"
+            for t, name, text in speakers.label(segments, turns)]
 
 
 def transcribe(run: Path, cfg: dict) -> Path:
@@ -113,9 +184,9 @@ def transcribe(run: Path, cfg: dict) -> Path:
     prompt = cfg["meeting_title"] + (f". Participants: {names}." if names else ".")
     chunk = int(cfg["chunk_seconds"])
     parts = split_audio(audio, run / "parts", chunk)
-    log(f"{len(parts)} parts")
+    log(f"{len(parts)} parts with speech")
     raw = []
-    for i, part in enumerate(parts):
+    for i, (part, offset) in enumerate(parts):
         kw = dict(base_url=cfg["stt_base_url"], language=cfg["language"], prompt=prompt, key=key)
         try:
             res = stt_request(part, model=cfg["stt_model"], **kw)
@@ -124,12 +195,14 @@ def transcribe(run: Path, cfg: dict) -> Path:
                 raise
             log(f"{cfg['stt_model']} failed ({e}), fallback {cfg['stt_fallback_model']}")
             res = stt_request(part, model=cfg["stt_fallback_model"], **kw)
-        raw.append(res)
+        raw.append(dict(res, offset=offset))
         log(f"part {i + 1}/{len(parts)} done")
     (run / "transcript.json").write_text(json.dumps(raw, ensure_ascii=False))
-    segments = clean_segments(raw, chunk, hallucination_patterns(cfg["language"]))
-    lines = [f"[{fmt_ts(t)}] {txt}" for t, txt in segments]
+    segments = clean_spans(raw, [p[1] for p in parts], hallucination_patterns(cfg["language"]))
+    turns = speakers.load_turns(run)
+    lines = transcript_lines(segments, turns)
     out = run / "transcript.txt"
     out.write_text("\n".join(lines) + "\n")
-    log(f"transcript: {len(lines)} lines")
+    named = sum(1 for t, name, _ in speakers.label(segments, turns) if name)
+    log(f"transcript: {len(lines)} lines, {named} with a speaker name ({len(turns)} caption turns)")
     return out

@@ -36,11 +36,13 @@ def process(run: Path, cfg: dict, live: bool, steps=("transcribe", "report", "se
     return False
 
 
-def record_once(cfg: dict, url: str, run: Path, max_minutes: int) -> int:
+def record_once(cfg: dict, url: str, run: Path, max_minutes: int, probe: bool = False) -> int:
     from .recorder import record
 
     return record(url, run, name=cfg["bot_name"], profile=cfg.get("google_profile"), proxy=cfg.get("proxy"),
-                  admit_timeout=int(cfg["admit_timeout_minutes"]) * 60, max_minutes=max_minutes)
+                  admit_timeout=int(cfg["admit_timeout_minutes"]) * 60, max_minutes=max_minutes, probe=probe,
+                  captions=bool(cfg.get("captions", True)),
+                  captions_language=cfg.get("captions_language") or cfg.get("language"))
 
 
 def hook(cfg: dict, run: Path, status: str) -> None:
@@ -136,11 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         url = a.url or cfg.get("meet_url")
         if not url:
             ap.error("--url or config meet_url is required")
-        from .recorder import record
-
-        return record(url, Path(a.out), name=cfg["bot_name"], profile=cfg.get("google_profile"),
-                      proxy=cfg.get("proxy"), admit_timeout=int(cfg["admit_timeout_minutes"]) * 60,
-                      max_minutes=a.max_minutes or int(cfg["max_minutes"]), probe=a.probe)
+        return record_once(cfg, url, Path(a.out), a.max_minutes or int(cfg["max_minutes"]), probe=a.probe)
     if a.cmd == "login":
         if not cfg.get("google_profile"):
             ap.error("set google_profile in the config first")

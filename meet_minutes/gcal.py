@@ -15,7 +15,7 @@ import datetime as dt
 import re
 
 MEET_RE = re.compile(r"https://meet\.google\.com/[a-z]{3}-[a-z]{4}-[a-z]{3}")
-SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]  # enough when creating a token for the bot
 
 
 def pick_event(items: list[dict], query: str, attendee_emails: list[str] | None = None) -> dict | None:
@@ -48,7 +48,9 @@ def find_event(cal: dict, now: dt.datetime) -> dict | None:
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
 
-    creds = Credentials.from_authorized_user_file(cal["token_file"], SCOPES)
+    # Keep the scopes stored in the token (it may be shared with other tools and hold broader ones);
+    # asking for a scope that was not granted, even a narrower one, fails the refresh.
+    creds = Credentials.from_authorized_user_file(cal["token_file"])
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
     res = service.events().list(
         calendarId=cal.get("calendar_id", "primary"),
