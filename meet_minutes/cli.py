@@ -41,7 +41,7 @@ def record_once(cfg: dict, url: str, run: Path, max_minutes: int, probe: bool = 
 
     return record(url, run, name=cfg["bot_name"], profile=cfg.get("google_profile"), proxy=cfg.get("proxy"),
                   admit_timeout=int(cfg["admit_timeout_minutes"]) * 60, max_minutes=max_minutes, probe=probe,
-                  captions=bool(cfg.get("captions", True)),
+                  captions=bool(cfg.get("captions", True)), admit_guests=bool(cfg.get("admit_guests")),
                   captions_language=cfg.get("captions_language") or cfg.get("language"))
 
 

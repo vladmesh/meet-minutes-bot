@@ -95,6 +95,7 @@ Reports are only posted when `"live": true`. Until then they go to `runs/<date>/
 | `bot_name` | the name shown when joining as an anonymous guest |
 | `google_profile` | Chromium profile directory of the signed-in bot account |
 | `proxy` | optional proxy for the browser, e.g. `socks5://127.0.0.1:1080` |
+| `admit_guests` | click "Admit" for anyone who knocks (only when the bot's account may admit, e.g. it hosts the call) |
 | `captions`, `captions_language` | log speaker names from Meet's live captions (default on; language defaults to `language`) |
 | `timezone` | names run directories and anchors the calendar window |
 | `calendar` | optional: `{"token_file", "calendar_id", "query", "attendee_emails"}` (see `meet_minutes/gcal.py`) |
