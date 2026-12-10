@@ -11,6 +11,9 @@
   "admit_timeout_minutes": 20,
   "join_retry_minutes": 20,
   "max_minutes": 120,
+  "captions": true,
+  "captions_language": null,
+  "speaker_aliases": {},
 
   "calendar": null,
 

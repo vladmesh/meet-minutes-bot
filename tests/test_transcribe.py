@@ -44,3 +44,26 @@ def test_plain_text_response_without_segments():
 
 def test_unknown_language_has_no_patterns():
     assert hallucination_patterns("xx") is None
+
+
+def test_silences_from_ffmpeg_log():
+    from meet_minutes.transcribe import parse_silences
+
+    log = ("[silencedetect @ 0x1] silence_start: -0.01\n[silencedetect @ 0x1] silence_end: 173.7 | "
+           "silence_duration: 173.7\n[silencedetect @ 0x1] silence_start: 258.9\n")
+    assert parse_silences(log, 450.0) == [(0.0, 173.7), (258.9, 450.0)]
+
+
+def test_speech_regions_cut_long_silences_and_long_pieces():
+    from meet_minutes.transcribe import speech_regions
+
+    assert speech_regions([(0.0, 173.7), (258.9, 450.0)], 450.0, 300) == [(173.2, 259.4)]
+    assert speech_regions([], 700.0, 300) == [(0.0, 300.0), (300.0, 600.0), (600.0, 700.0)]
+    assert speech_regions([(0.0, 450.0)], 450.0, 300) == []
+
+
+def test_offsets_per_piece():
+    chunks = [{"segments": [{"start": 0.5, "end": 4.0, "text": "First piece after a long silence."}]},
+              {"segments": [{"start": 1.0, "end": 3.0, "text": "Second piece much later in the call."}]}]
+    assert clean_segments(chunks, [173.2, 900.0]) == [
+        (173.7, "First piece after a long silence."), (901.0, "Second piece much later in the call.")]

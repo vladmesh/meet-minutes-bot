@@ -1,29 +1,39 @@
 # meet-minutes-bot
 
-A small self-hosted bot for a recurring group call on Google Meet. It joins the call, records the
-audio, transcribes it with any Whisper-compatible speech-to-text API, asks an LLM for short
-per-person minutes ("planned / done / not done / next") and posts them to a Telegram chat.
+A small self-hosted bot for a recurring group call on Google Meet, made for mastermind groups and
+other accountability groups. It joins the call, records the audio, takes the speakers' names from
+Meet's live captions, transcribes the call with any Whisper-compatible speech-to-text API, asks an
+LLM for short per-person minutes ("planned / done / not done / next") and posts them to a Telegram
+chat.
 
-It was built for a weekly accountability group, where each member reports what they planned, what
-they did and what comes next. The next report is compared with the previous one, so promises that
+It was built for a weekly mastermind group, where each member reports what they promised, what they
+did and what they plan next. Every weekly report is compared with the previous one, so promises that
 were not kept show up.
 
 ```
 systemd timer -> meet-minutes run
    |-- optional: Google Calendar lookup of the event and its Meet link
    |-- recorder: Chromium (Playwright, headful under Xvfb) joins the call and records the remote
-   |             WebRTC audio inside the page (no PulseAudio needed) -> runs/<date>/audio.webm
+   |             WebRTC audio inside the page (no PulseAudio needed) -> runs/<date>/audio.webm;
+   |             it turns on Meet's live captions and logs who speaks when -> captions.jsonl
    |-- transcribe: ffmpeg splits the audio, an OpenAI-compatible /audio/transcriptions API
    |               (Groq, OpenAI, a local whisper server, ...) -> transcript.txt
+   |               ("[0:12:03] Alice Smith: text", names from the caption timeline)
    |-- report: an LLM (OpenAI-compatible API or any CLI such as `claude -p`) -> report.txt
    '-- send: Telegram Bot API sendMessage (or outbox.txt in dry mode)
 ```
 
 ## Limitations
 
-- **No speaker diarization.** The transcript is a single stream of text. The LLM works out who said
-  what from names, forms of address and first-person stories. This works well enough when people
-  take turns reporting, but it can get speakers wrong.
+- **Speaker names come from Meet's live captions.** The recorder turns captions on (in the
+  `captions_language`, by default `language`) and logs each caption block with the speaker's Meet
+  display name. Each speech-to-text segment gets the name of the caption block it overlaps in time.
+  The words themselves still come from speech-to-text, which is more accurate than captions. Display
+  names are mapped to the names in `participants` ("Alexander P." -> "Alex", Latin and Cyrillic
+  spellings match each other); add `speaker_aliases` for nicknames the match misses. Lines
+  without a caption match have no name, and the LLM infers the speaker from context. If captions are
+  unavailable (a language Meet does not caption, a changed UI), the bot records as before, without
+  names. Turn captions off with `"captions": false`.
 - Google Meet only. The join flow depends on the Meet UI in English; if Google changes button labels,
   update `JOIN_LABELS` in `meet_minutes/recorder.py`.
 - Someone in the call has to admit the bot unless its Google account is invited to the event.
@@ -87,6 +97,9 @@ Reports are only posted when `"live": true`. Until then they go to `runs/<date>/
 | `bot_name` | the name shown when joining as an anonymous guest |
 | `google_profile` | Chromium profile directory of the signed-in bot account |
 | `proxy` | optional proxy for the browser, e.g. `socks5://127.0.0.1:1080` |
+| `admit_guests` | click "Admit" for anyone who knocks (only when the bot's account may admit, e.g. it hosts the call) |
+| `captions`, `captions_language` | log speaker names from Meet's live captions (default on; language defaults to `language`) |
+| `speaker_aliases` | Meet display-name fragment -> participant, e.g. `{"Sasha": "Alex"}`, for names the automatic match misses |
 | `timezone` | names run directories and anchors the calendar window |
 | `calendar` | optional: `{"token_file", "calendar_id", "query", "attendee_emails"}` (see `meet_minutes/gcal.py`) |
 | `stt_base_url`, `stt_model`, `stt_fallback_model`, `language` | speech to text (`STT_API_KEY`) |

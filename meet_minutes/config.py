@@ -25,6 +25,13 @@ DEFAULTS: dict = {
     "admit_timeout_minutes": 20,
     "join_retry_minutes": 20,
     "max_minutes": 120,
+    # Click "Admit" for people who knock (only works when the bot's account may admit, e.g. it hosts the call).
+    "admit_guests": False,
+    # Live captions: log who speaks when (Meet display names) into captions.jsonl and label the transcript.
+    "captions": True,
+    "captions_language": None,  # Meet caption language code, e.g. "ru"; defaults to "language"
+    # Meet display name fragment -> participant, for names the automatic match misses: {"Sasha": "Alex"}.
+    "speaker_aliases": {},
     # Optional Google Calendar lookup (needs the "calendar" extra).
     "calendar": None,
     # Speech to text: any OpenAI-compatible /audio/transcriptions endpoint.

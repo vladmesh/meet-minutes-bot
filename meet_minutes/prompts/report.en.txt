@@ -1,6 +1,8 @@
-Below is the transcript of the weekly "{title}" call on {date} (speech-to-text, no speaker labels: \
-work out who is speaking from context, names used in address and first-person stories). \
-Participants: {participants}.
+Below is the transcript of the weekly "{title}" call on {date} (speech-to-text). A line that starts \
+with a name and a colon ("Name: text") has its speaker from Google Meet's live captions: reliable, but \
+it is the Meet display name (maybe in another script or a nickname), so match it to a participant. \
+Lines without a name: work out who is speaking from context, names used in address and first-person \
+stories. Participants: {participants}.
 
 Write a report for the group's Telegram chat. English, short, no filler, no intro or outro, plain \
 text without Markdown. Format:
