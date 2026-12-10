@@ -63,11 +63,11 @@ def to_html(text: str, participants: list[str] | None = None) -> str:
     return "\n".join(out)
 
 
-def bot_api(method: str, payload: dict) -> dict:
-    url = f"https://api.telegram.org/bot{secret('TELEGRAM_BOT_TOKEN')}/{method}"
+def bot_api(method: str, payload: dict, token: str | None = None, timeout: int = 60) -> dict:
+    url = f"https://api.telegram.org/bot{token or secret('TELEGRAM_BOT_TOKEN')}/{method}"
     data = urllib.parse.urlencode(payload).encode()
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=60) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=timeout) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         return json.loads(e.read() or b"{}") or {"ok": False, "error_code": e.code}

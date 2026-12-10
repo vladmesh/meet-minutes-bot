@@ -293,6 +293,38 @@ def _press(loc) -> None:
         loc.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
 
+CHAT_BOX = ('textarea[aria-label*="Send a message" i], textarea[placeholder*="Send a message" i], '
+            'textarea[aria-label*="message" i]')
+CHAT_LIMIT = 500  # Meet refuses longer chat messages
+
+
+def send_chat(page, text: str) -> bool:
+    """Post `text` in the Meet chat ("Chat with everyone" panel, opened when closed); True when sent."""
+    from .assistant import split_message
+
+    try:
+        box = page.locator(CHAT_BOX)
+        if not (box.count() and box.first.is_visible()):
+            btn = page.get_by_role("button", name=re.compile(r"^Chat with everyone", re.I))
+            if not btn.count():
+                log("chat: no 'Chat with everyone' button")
+                return False
+            _press(btn.first)
+            time.sleep(1.5)
+        if not (box.count() and box.first.is_visible()):
+            log("chat: no message box (chat disabled by the host?)")
+            return False
+        for part in split_message(text, CHAT_LIMIT):
+            box.first.fill(part, timeout=5000)
+            box.first.press("Enter", timeout=5000)
+            time.sleep(0.7)
+        log(f"chat: posted {len(text)} chars")
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f"chat: {e}")
+        return False
+
+
 def enable_captions(page, language: str | None) -> dict:
     """Turn on live captions (key "c", else the captions buttons) and set the meeting language."""
     state = page.evaluate(CAPTIONS_STATE_JS)
@@ -350,10 +382,12 @@ def _find_join_button(page):
 def record(url: str, out: Path, *, name: str = "Meeting recorder", profile: str | None = None,
            proxy: str | None = None, admit_timeout: int = 1200, max_minutes: int = 120,
            alone_minutes: float = 3.0, admit_guests: bool = False, probe: bool = False,
-           captions: bool = True, captions_language: str | None = None) -> int:
+           captions: bool = True, captions_language: str | None = None, assistant=None) -> int:
     """Join `url`, record into out/audio.webm, write out/bot.json; returns an exit code above.
 
-    With `captions`, also log the caption timeline (speaker names) into out/captions.jsonl."""
+    With `captions`, also log the caption timeline (speaker names) into out/captions.jsonl. With an
+    `assistant` (assistant.MeetAssistant), every caption update goes to it too and its answers are posted
+    in the Meet chat."""
     from playwright.sync_api import sync_playwright
 
     out.mkdir(parents=True, exist_ok=True)
@@ -395,6 +429,11 @@ def record(url: str, out: Path, *, name: str = "Meeting recorder", profile: str 
         def caption(_source, line):
             cc_fh.write(line + "\n")
             cc_fh.flush()
+            if assistant is not None:
+                try:
+                    assistant.on_caption(json.loads(line))
+                except Exception as e:  # noqa: BLE001
+                    log(f"assistant caption: {e}")
 
         ctx.expose_binding("__mmCaption", caption)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
@@ -511,7 +550,7 @@ def record(url: str, out: Path, *, name: str = "Meeting recorder", profile: str 
         seen_others = False
         last_log = 0.0
         while time.time() < end_at:
-            time.sleep(5)
+            time.sleep(2 if assistant is not None else 5)
             txt = _body_text(page)
             try:
                 in_call = leave_btn.count() and leave_btn.first.is_visible()
@@ -543,6 +582,9 @@ def record(url: str, out: Path, *, name: str = "Meeting recorder", profile: str 
             if captions and time.time() - cc_checked > 60:
                 check_captions()
                 cc_checked = time.time()
+            if assistant is not None:
+                for text in assistant.poll():
+                    meta["chat_messages"] = meta.get("chat_messages", 0) + (1 if send_chat(page, text) else 0)
             if time.time() - last_log > 60:
                 meta["stats"] = page.evaluate(STATS_JS)
                 if meta["stats"].get("recStart"):

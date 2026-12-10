@@ -1,0 +1,25 @@
+# Template: deploy/install-systemd.sh --chat renders it into ~/.config/systemd/user/<name>-chat.service.
+# The Telegram side of the assistant (meet-minutes chat): long-polls getUpdates with assistant.token_env.
+# Exit 2 (no token, or the token of another poller) and 3 (409 Conflict: someone else polls it) are not
+# restarted: fighting another getUpdates consumer would take its updates away.
+[Unit]
+Description=meet-minutes-bot: answer questions about the calls in the Telegram group
+After=network-online.target
+
+[Service]
+Type=exec
+Slice=background.slice
+WorkingDirectory=@LIVE@
+Environment=MEET_MINUTES_CONFIG=@LIVE@/config.json
+Environment=MEET_MINUTES_LIVE=@LIVE@
+Environment=PATH=@REPO@/.venv/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+@PRE@
+ExecStart=@REPO@/.venv/bin/meet-minutes chat
+Restart=on-failure
+RestartSec=60
+RestartPreventExitStatus=2 3
+Nice=5
+MemoryMax=1500M
+
+[Install]
+WantedBy=default.target

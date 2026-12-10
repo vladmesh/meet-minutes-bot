@@ -53,12 +53,13 @@ def build_prompt(cfg: dict, date: str, transcript: str, previous: str) -> str:
     return text
 
 
-def complete(cfg: dict, prompt: str, cwd: Path | None = None) -> str:
-    llm = cfg["llm"]
+def complete(cfg: dict, prompt: str, cwd: Path | None = None, llm: dict | None = None, timeout: int = 900) -> str:
+    """The LLM's answer to `prompt` with `llm` (default: the config's "llm")."""
+    llm = llm or cfg["llm"]
     backend = llm.get("backend", "openai")
     if backend == "command":
         cmd = llm["command"]
-        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=900,
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
                            cwd=str(cwd) if cwd else None, env=dict(os.environ))
         if r.returncode != 0 or not r.stdout.strip():
             raise SystemExit(f"{cmd[0]} failed rc={r.returncode}: {r.stderr[:500]}")
@@ -71,7 +72,7 @@ def complete(cfg: dict, prompt: str, cwd: Path | None = None) -> str:
                                          "Authorization": f"Bearer {secret('LLM_API_KEY')}",
                                          "Content-Type": "application/json",
                                          "User-Agent": "meet-minutes-bot"})
-        with urllib.request.urlopen(req, timeout=900) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read())
         return data["choices"][0]["message"]["content"].strip()
     raise SystemExit(f"unknown llm backend {backend!r}")

@@ -23,6 +23,12 @@ The service sets `MEET_MINUTES_CONFIG=LIVE/config.json` and `MEET_MINUTES_LIVE=L
 - `mksecrets.py` - `--pre` command: before every run rebuilds `LIVE/.env` and `LIVE/secrets/google-token.json`
   from the Paseka stash, e.g.
   `--pre "$PWD/.venv/bin/python -I $PWD/deploy/paseka/mksecrets.py --live LIVE"`.
+- `mksecrets.py` also writes `CHAT_BOT_TOKEN` (the Telegram assistant's bot) from the stash record
+  `MASTERMIND_BOT_TOKEN` when there is one, and never when it is the token of Paseka's own channel: `paseka-tg`
+  long-polls that token, and a second poller would take the owner's messages away from the secretary. Set
+  `"token_env": "CHAT_BOT_TOKEN"` and `"token_conflicts_with": ["~/.config/paseka/telegram.token"]` in
+  `assistant`. Install the chat service with `--chat` (`<name>-chat.service`); without the token it exits 2
+  and stays stopped.
 - `on_finish.sh` - `on_finish_command` in `config.json`: appends the outcome to `LIVE/runs/status.log` and
   publishes an owner-inbox event `<prefix>:<date>:<status>` through `notify.py` (`NOTIFY_DRY_RUN=1` only prints it).
 
@@ -40,6 +46,9 @@ MEET_MINUTES_CONFIG=config.test.json xvfb-run -a meet-minutes record --url MEET_
 "Switch here", which moves the recorder out), plays `state/test-dialogue.wav`, then runs `meet-minutes process`
 without `--live`: the report only goes to `RUN/outbox.txt`. Check that `captions.jsonl` has speaker names and
 `transcript.txt` has named lines.
+
+Assistant without sending anything: `meet-minutes ask "вопрос"` (answer from all runs through the configured LLM),
+`meet-minutes chat --update update.json --dry-run` (one synthetic Telegram update, prints the answer).
 
 Signing the bot profile in again: start Chromium with `--remote-debugging-port=9334` on that profile and drive
 it with `scripts/cdp_step.py`.

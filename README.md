@@ -21,6 +21,10 @@ systemd timer -> meet-minutes run
    |               ("[0:12:03] Alice Smith: text", names from the caption timeline)
    |-- report: an LLM (OpenAI-compatible API or any CLI such as `claude -p`) -> report.txt
    '-- send: Telegram Bot API sendMessage (or outbox.txt in dry mode)
+
+optional assistant ("assistant": {"enabled": true}):
+   |-- in the call: "<bot name>, ..." in the live captions -> an LLM answer from all the calls -> Meet chat (text)
+   '-- meet-minutes chat: the Telegram bot answers when it is mentioned, replied to or called by name
 ```
 
 ## Limitations
@@ -109,6 +113,7 @@ Reports are only posted when `"live": true`. Until then they go to `runs/<date>/
 | `telegram_chat_id` / `telegram_chat_link`, `live` | delivery (`TELEGRAM_BOT_TOKEN`) |
 | `telegram_parse_mode` | `"HTML"` (default): the report is escaped, title, participants' names and short headings (`Планы:`) go in bold; plain text if Telegram rejects it. `null`: plain text |
 | `on_finish_command` | optional shell hook after each scheduled run (`RUN_DIR`, `RUN_STATUS`), e.g. `examples/on_finish.sh` |
+| `assistant` | questions about the calls in the Meet chat and in Telegram, see below and `meet_minutes/config.py` |
 
 ### Report backends
 
@@ -120,6 +125,32 @@ Reports are only posted when `"live": true`. Until then they go to `runs/<date>/
 "llm": {"backend": "command", "command": ["claude", "-p", "--output-format", "text"]}
 ```
 
+## Assistant: questions about the calls
+
+With `"assistant": {"enabled": true}` the bot answers questions from everything it has: `report.txt` and
+`transcript.txt` of every dated run (live captions for a run without a transcript yet), the files in
+`assistant.extra_files`, the captions of the call in progress and the Telegram group history it logged.
+Answers are short, name the date of the call every fact comes from, and say so when the records have no answer.
+The LLM is the `llm` backend (or `assistant.llm`).
+
+- **In the call.** Say the bot's name and the question: "Ботик, что Влад обещал на прошлой неделе?". The
+  recorder watches the live captions for `assistant.wake_words` (list the ways speech recognition spells the
+  name, e.g. `["ботик", "ботек", "бодик", "бутик", "бот", "bot"]`; a word matches with up to two extra letters),
+  waits for the end of the sentence and posts the answer as a text message in the Meet chat. The bot never
+  speaks. When the name was only mentioned ("ботик всё запишет"), the LLM answers SKIP and nothing is posted.
+  Every request and answer is logged in `RUN/assistant.jsonl`. Turn it off with `"meet_chat": false`.
+- **In Telegram.** `meet-minutes chat` long-polls the Bot API and answers in `assistant.chats` (default
+  `telegram_chat_id`) when a message @mentions the bot, replies to its message, starts with `/ask` or contains
+  a wake word, and in a private chat with the users of `assistant.private_users`. It logs the group's messages
+  into `assistant.history_file`. Disable the bot's privacy mode in @BotFather (then re-add it to the group),
+  otherwise Telegram only shows it mentions, replies and commands.
+  **getUpdates serves one consumer per token**: the token in `assistant.token_env` must not be polled by any
+  other program, or the two take updates from each other. List the token files of other pollers in
+  `assistant.token_conflicts_with`; the bot refuses to start on such a token (exit 2) and stops at the first
+  409 Conflict (exit 3) instead of fighting.
+- `meet-minutes ask "question"` prints an answer; `meet-minutes chat --update update.json --dry-run` runs one
+  (synthetic) Telegram update through the bot without sending anything.
+
 ## Running
 
 ```sh
@@ -127,6 +158,8 @@ meet-minutes run [--dry]              # the whole scheduled flow
 meet-minutes record --out runs/X      # only join and record
 meet-minutes process runs/X [--live]  # transcribe + report + send an existing recording
 meet-minutes transcribe|report|send runs/X
+meet-minutes ask "What did Alice promise last week?"   # the assistant, see above
+meet-minutes chat                     # the Telegram assistant (long polling; a systemd service)
 ```
 
 `run` finds the meeting (calendar or `meet_url`), joins with retries for `join_retry_minutes` (Meet
@@ -139,7 +172,7 @@ or `max_minutes` passes, and then processes the recording.
 weekly call; `deploy/install-systemd.sh` renders them with the paths of this checkout and of the data dir:
 
 ```sh
-deploy/install-systemd.sh --live ~/meet-minutes --on-calendar 'Thu *-*-* 17:55:00 Europe/London' --enable
+deploy/install-systemd.sh --live ~/meet-minutes --on-calendar 'Thu *-*-* 17:55:00 Europe/London' [--chat] --enable
 loginctl enable-linger "$USER"        # keep user timers running without a login session
 journalctl --user -u meet-minutes     # logs
 ```

@@ -36,13 +36,24 @@ def process(run: Path, cfg: dict, live: bool, steps=("transcribe", "report", "se
     return False
 
 
+def meet_assistant(cfg: dict, run: Path):
+    """The in-call assistant when the config enables it (it needs the live captions), else None."""
+    a = cfg.get("assistant") or {}
+    if not (a.get("enabled") and a.get("meet_chat") and cfg.get("captions", True)):
+        return None
+    from .assistant import MeetAssistant
+
+    return MeetAssistant(cfg, run)
+
+
 def record_once(cfg: dict, url: str, run: Path, max_minutes: int, probe: bool = False) -> int:
     from .recorder import record
 
     return record(url, run, name=cfg["bot_name"], profile=cfg.get("google_profile"), proxy=cfg.get("proxy"),
                   admit_timeout=int(cfg["admit_timeout_minutes"]) * 60, max_minutes=max_minutes, probe=probe,
                   captions=bool(cfg.get("captions", True)), admit_guests=bool(cfg.get("admit_guests")),
-                  captions_language=cfg.get("captions_language") or cfg.get("language"))
+                  captions_language=cfg.get("captions_language") or cfg.get("language"),
+                  assistant=None if probe else meet_assistant(cfg, run))
 
 
 def hook(cfg: dict, run: Path, status: str) -> None:
@@ -126,6 +137,15 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--date", help="date shown in the report (default from the run directory name)")
         p.add_argument("--live", action="store_true", help="really post to the chat")
 
+    p = sub.add_parser("ask", help="answer a question from all the calls (prints the answer)")
+    p.add_argument("question")
+    p.add_argument("--asker", default="?", help="who asks (shown to the LLM)")
+    p.add_argument("--live-run", help="a run directory to treat as the call in progress")
+
+    p = sub.add_parser("chat", help="the Telegram bot: log the group and answer when addressed (long polling)")
+    p.add_argument("--update", help="handle one update from this JSON file instead of polling")
+    p.add_argument("--dry-run", action="store_true", help="with --update: print the answer, send nothing")
+
     p = sub.add_parser("check-chat", help="verify the bot can see the configured Telegram chat")
     p.add_argument("ref", nargs="?", help="chat id, @username or t.me/c/... link (default: config)")
 
@@ -145,6 +165,16 @@ def main(argv: list[str] | None = None) -> int:
         from .recorder import login
 
         return login(cfg["google_profile"], cfg.get("proxy"), a.minutes)
+    if a.cmd == "ask":
+        from .assistant import answer
+
+        ans = answer(cfg, a.question, a.asker, "cli", Path(a.live_run).resolve() if a.live_run else None)
+        print(ans if ans is not None else "(SKIP: not a question to the bot)")
+        return 0
+    if a.cmd == "chat":
+        from . import chatbot
+
+        return chatbot.run(cfg, a.update, a.dry_run)
     if a.cmd == "check-chat":
         res = telegram.check_chat(cfg, a.ref)
         print(json.dumps(res.get("result") or res, ensure_ascii=False))
