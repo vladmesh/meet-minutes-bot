@@ -1,0 +1,12 @@
+# Template: deploy/install-systemd.sh renders it into ~/.config/systemd/user/<name>.timer.
+# Starts the bot a few minutes before the weekly meeting (OnCalendar from --on-calendar, e.g. "Thu *-*-* 17:55:00 Europe/London").
+[Unit]
+Description=meet-minutes-bot: weekly meeting
+
+[Timer]
+OnCalendar=@ON_CALENDAR@
+Persistent=false
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

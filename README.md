@@ -133,17 +133,16 @@ or `max_minutes` passes, and then processes the recording.
 
 ### systemd timer
 
-`examples/systemd/` has a user service and timer that start the bot a few minutes before a weekly
-call:
+`deploy/systemd/` has templates of a user service and timer that start the bot a few minutes before a
+weekly call; `deploy/install-systemd.sh` renders them with the paths of this checkout and of the data dir:
 
 ```sh
-cp examples/systemd/meet-minutes.* ~/.config/systemd/user/
-# edit the paths, the day, the time and the time zone
-systemctl --user daemon-reload
-systemctl --user enable --now meet-minutes.timer
+deploy/install-systemd.sh --live ~/meet-minutes --on-calendar 'Thu *-*-* 17:55:00 Europe/London' --enable
 loginctl enable-linger "$USER"        # keep user timers running without a login session
 journalctl --user -u meet-minutes     # logs
 ```
+
+See [deploy/README.md](deploy/README.md) for the server layout, the checks after a deploy and the test call.
 
 ## Development
 
