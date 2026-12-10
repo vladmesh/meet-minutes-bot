@@ -51,3 +51,44 @@ def test_transcript_lines_with_and_without_names():
         "[0:01:40] Somebody nobody captioned said this.",
     ]
     assert transcript_lines(segs, [])[0] == "[0:00:01] I shipped the landing page this week."
+
+
+PEOPLE = ["Саша", "Мария Иванова", "Тимур (Тимурхан)"]
+
+
+def test_display_names_map_to_participants():
+    assert speakers.participant_name("Sasha Petrov", PEOPLE) == "Саша"
+    assert speakers.participant_name("Maria Ivanova", PEOPLE) == "Мария Иванова"
+    assert speakers.participant_name("Timurkhan K.", PEOPLE) == "Тимур"
+    assert speakers.participant_name("Мария", PEOPLE) == "Мария Иванова"
+    assert speakers.participant_name("Guest 42", PEOPLE) == "Guest 42"          # unknown: kept
+    assert speakers.participant_name("Maria Sasha", PEOPLE) == "Maria Sasha"    # fits two: kept
+    assert speakers.participant_name("Ann", []) == "Ann"
+
+
+def test_aliases_win():
+    aliases = {"cool nick": "Тимур (Тимурхан)", "Sasha": "Мария Иванова"}
+    assert speakers.participant_name("Cool Nick", PEOPLE, aliases) == "Тимур"
+    assert speakers.participant_name("Sasha P.", PEOPLE, aliases) == "Мария Иванова"
+
+
+def test_synthetic_call_gets_real_names(tmp_path):
+    """Captions name the speakers in Latin, speech-to-text has the words: lines carry participants' names."""
+    run = write_run(tmp_path, [
+        ev(3, "a", "Sasha Petrov", "за неделю"), ev(8, "a", "Sasha Petrov", "за неделю сделал лендинг"),
+        ev(12, "b", "Maria Ivanova", "у меня"), ev(19, "b", "Maria Ivanova", "у меня демо в пятницу"),
+        ev(24, "c", "Timurkhan", "я"), ev(29, "c", "Timurkhan", "я нашёл двух клиентов"),
+    ])
+    turns = speakers.rename(speakers.load_turns(run), PEOPLE)
+    chunks = [{"segments": [
+        {"start": 2.0, "end": 7.5, "text": "За неделю сделал лендинг, запустил рекламу."},
+        {"start": 11.0, "end": 18.5, "text": "У меня демо переехало на пятницу."},
+        {"start": 23.0, "end": 28.0, "text": "Я нашёл двух клиентов на консультации."},
+        {"start": 90.0, "end": 95.0, "text": "Реплика, которую субтитры не поймали."},
+    ]}]
+    assert transcript_lines(clean_spans(chunks, 300), turns) == [
+        "[0:00:02] Саша: За неделю сделал лендинг, запустил рекламу.",
+        "[0:00:11] Мария Иванова: У меня демо переехало на пятницу.",
+        "[0:00:23] Тимур: Я нашёл двух клиентов на консультации.",
+        "[0:01:30] Реплика, которую субтитры не поймали.",
+    ]

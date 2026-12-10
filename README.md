@@ -28,7 +28,9 @@ systemd timer -> meet-minutes run
 - **Speaker names come from Meet's live captions.** The recorder turns captions on (in the
   `captions_language`, by default `language`) and logs each caption block with the speaker's Meet
   display name. Each speech-to-text segment gets the name of the caption block it overlaps in time.
-  The words themselves still come from speech-to-text, which is more accurate than captions. Lines
+  The words themselves still come from speech-to-text, which is more accurate than captions. Display
+  names are mapped to the names in `participants` ("Alexander P." -> "Alex", Latin and Cyrillic
+  spellings match each other); add `speaker_aliases` for nicknames the match misses. Lines
   without a caption match have no name, and the LLM infers the speaker from context. If captions are
   unavailable (a language Meet does not caption, a changed UI), the bot records as before, without
   names. Turn captions off with `"captions": false`.
@@ -97,6 +99,7 @@ Reports are only posted when `"live": true`. Until then they go to `runs/<date>/
 | `proxy` | optional proxy for the browser, e.g. `socks5://127.0.0.1:1080` |
 | `admit_guests` | click "Admit" for anyone who knocks (only when the bot's account may admit, e.g. it hosts the call) |
 | `captions`, `captions_language` | log speaker names from Meet's live captions (default on; language defaults to `language`) |
+| `speaker_aliases` | Meet display-name fragment -> participant, e.g. `{"Sasha": "Alex"}`, for names the automatic match misses |
 | `timezone` | names run directories and anchors the calendar window |
 | `calendar` | optional: `{"token_file", "calendar_id", "query", "attendee_emails"}` (see `meet_minutes/gcal.py`) |
 | `stt_base_url`, `stt_model`, `stt_fallback_model`, `language` | speech to text (`STT_API_KEY`) |

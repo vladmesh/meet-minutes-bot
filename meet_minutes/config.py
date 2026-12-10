@@ -30,6 +30,8 @@ DEFAULTS: dict = {
     # Live captions: log who speaks when (Meet display names) into captions.jsonl and label the transcript.
     "captions": True,
     "captions_language": None,  # Meet caption language code, e.g. "ru"; defaults to "language"
+    # Meet display name fragment -> participant, for names the automatic match misses: {"Sasha": "Alex"}.
+    "speaker_aliases": {},
     # Optional Google Calendar lookup (needs the "calendar" extra).
     "calendar": None,
     # Speech to text: any OpenAI-compatible /audio/transcriptions endpoint.

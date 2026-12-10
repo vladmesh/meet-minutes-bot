@@ -13,6 +13,7 @@
   "max_minutes": 120,
   "captions": true,
   "captions_language": null,
+  "speaker_aliases": {},
 
   "calendar": null,
 

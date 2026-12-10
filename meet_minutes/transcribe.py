@@ -199,7 +199,8 @@ def transcribe(run: Path, cfg: dict) -> Path:
         log(f"part {i + 1}/{len(parts)} done")
     (run / "transcript.json").write_text(json.dumps(raw, ensure_ascii=False))
     segments = clean_spans(raw, [p[1] for p in parts], hallucination_patterns(cfg["language"]))
-    turns = speakers.load_turns(run)
+    turns = speakers.rename(speakers.load_turns(run), cfg.get("participants"), cfg.get("speaker_aliases"))
+    log("caption speakers: " + (", ".join(sorted({n for _, _, n in turns})) or "none"))
     lines = transcript_lines(segments, turns)
     out = run / "transcript.txt"
     out.write_text("\n".join(lines) + "\n")
