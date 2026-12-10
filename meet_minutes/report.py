@@ -16,6 +16,7 @@ import urllib.request
 from importlib import resources
 from pathlib import Path
 
+from . import glossary
 from .config import secret
 
 NO_PREVIOUS = "(none, this is the first report)"
@@ -41,10 +42,15 @@ def previous_report(runs_dir: Path, current: str) -> str:
 
 
 def build_prompt(cfg: dict, date: str, transcript: str, previous: str) -> str:
-    return prompt_template(cfg).replace("\\\n", "").format(
+    template = prompt_template(cfg).replace("\\\n", "")
+    words = glossary.report_section(cfg)
+    text = template.format(
         title=cfg["meeting_title"], date=date,
         participants=", ".join(cfg.get("participants") or []) or "(not listed)",
-        previous=previous, transcript=transcript)
+        previous=previous, transcript=transcript, glossary=words)
+    if words and "{glossary}" not in template:  # a custom template without the placeholder
+        text += "\n\n" + words
+    return text
 
 
 def complete(cfg: dict, prompt: str, cwd: Path | None = None) -> str:

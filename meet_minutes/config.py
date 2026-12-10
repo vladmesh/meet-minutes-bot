@@ -32,6 +32,8 @@ DEFAULTS: dict = {
     "captions_language": None,  # Meet caption language code, e.g. "ru"; defaults to "language"
     # Meet display name fragment -> participant, for names the automatic match misses: {"Sasha": "Alex"}.
     "speaker_aliases": {},
+    # The group's own words: "Term" or "how it is misheard -> Term"; a hint for STT and the report.
+    "glossary": [],
     # Optional Google Calendar lookup (needs the "calendar" extra).
     "calendar": None,
     # Speech to text: any OpenAI-compatible /audio/transcriptions endpoint.
@@ -47,6 +49,8 @@ DEFAULTS: dict = {
     # Delivery.
     "telegram_chat_id": None,
     "telegram_chat_link": None,
+    # "HTML": names and section headings in bold (the report text is escaped); null: plain text.
+    "telegram_parse_mode": "HTML",
     "live": False,
     # Optional shell hook run after every scheduled run, with RUN_DIR and RUN_STATUS in its environment.
     "on_finish_command": None,
