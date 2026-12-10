@@ -100,12 +100,14 @@ Reports are only posted when `"live": true`. Until then they go to `runs/<date>/
 | `admit_guests` | click "Admit" for anyone who knocks (only when the bot's account may admit, e.g. it hosts the call) |
 | `captions`, `captions_language` | log speaker names from Meet's live captions (default on; language defaults to `language`) |
 | `speaker_aliases` | Meet display-name fragment -> participant, e.g. `{"Sasha": "Alex"}`, for names the automatic match misses |
+| `glossary` | the group's own words: `"Term"` or `"how it is misheard -> Term"`; right forms go to STT as a hint (Whisper `prompt`), the whole list goes to the report prompt with the instruction to fix similar-sounding errors |
 | `timezone` | names run directories and anchors the calendar window |
 | `calendar` | optional: `{"token_file", "calendar_id", "query", "attendee_emails"}` (see `meet_minutes/gcal.py`) |
 | `stt_base_url`, `stt_model`, `stt_fallback_model`, `language` | speech to text (`STT_API_KEY`) |
 | `report_language`, `report_prompt_file` | prompt template (`meet_minutes/prompts/report.<lang>.txt`; `en` and `ru` included) |
 | `llm` | report backend, see below |
 | `telegram_chat_id` / `telegram_chat_link`, `live` | delivery (`TELEGRAM_BOT_TOKEN`) |
+| `telegram_parse_mode` | `"HTML"` (default): the report is escaped, title, participants' names and short headings (`Планы:`) go in bold; plain text if Telegram rejects it. `null`: plain text |
 | `on_finish_command` | optional shell hook after each scheduled run (`RUN_DIR`, `RUN_STATUS`), e.g. `examples/on_finish.sh` |
 
 ### Report backends

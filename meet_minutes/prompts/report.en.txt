@@ -28,6 +28,8 @@ not discussed, write "not discussed".
 - If the transcript is empty or clearly not this meeting (silence, fragments), answer with one \
 line: EMPTY_MEETING
 
+{glossary}
+
 Previous report:
 <<<
 {previous}

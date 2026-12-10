@@ -18,7 +18,7 @@ import uuid
 from importlib import resources
 from pathlib import Path
 
-from . import speakers
+from . import glossary, speakers
 from .config import secret
 
 
@@ -180,8 +180,7 @@ def transcribe(run: Path, cfg: dict) -> Path:
     if not audio.exists() or audio.stat().st_size < 10000:
         raise SystemExit(f"no audio in {run}")
     key = secret("STT_API_KEY")
-    names = ", ".join(cfg.get("participants") or [])
-    prompt = cfg["meeting_title"] + (f". Participants: {names}." if names else ".")
+    prompt = glossary.stt_prompt(cfg)
     chunk = int(cfg["chunk_seconds"])
     parts = split_audio(audio, run / "parts", chunk)
     log(f"{len(parts)} parts with speech")

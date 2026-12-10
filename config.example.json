@@ -14,6 +14,7 @@
   "captions": true,
   "captions_language": null,
   "speaker_aliases": {},
+  "glossary": ["Acme", "a CME -> Acme"],
 
   "calendar": null,
 
@@ -29,6 +30,7 @@
 
   "telegram_chat_id": null,
   "telegram_chat_link": null,
+  "telegram_parse_mode": "HTML",
   "live": false,
 
   "on_finish_command": null
