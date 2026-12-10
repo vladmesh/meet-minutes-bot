@@ -6,6 +6,10 @@ Paseka stash, so rotated values are picked up before every run. Prints no secret
 
 The stash is ``secrets.json`` (records name/nonce/ct, AES-GCM, AAD ``paseka-stash v1\\0<name>``) plus ``key``.
 The Telegram token is read from a file because the bot that posts the minutes may differ from the stash one.
+
+CHAT_BOT_TOKEN (the assistant's bot, ``meet-minutes chat``) comes from the stash record --chat-token-name when
+it exists. It is left out when it equals the token of --telegram-token-file: Paseka's own Telegram channel
+long-polls that token, and a second getUpdates poller would take the owner's updates away from it.
 """
 import argparse
 import base64
@@ -48,10 +52,21 @@ def main() -> None:
     ap.add_argument("--stt-key-name", default="GROQ_API_KEY")
     ap.add_argument("--oauth-client-name", default="GOOGLE_OAUTH_CLIENT")
     ap.add_argument("--oauth-token-name", default="GOOGLE_OAUTH_TOKEN")
+    ap.add_argument("--chat-token-name", default="MASTERMIND_BOT_TOKEN")
     a = ap.parse_args()
     get = stash_reader(a.stash)
     tg = a.telegram_token_file.read_text().strip()
-    write(a.live / ".env", f"STT_API_KEY={get(a.stt_key_name)}\nTELEGRAM_BOT_TOKEN={tg}\n")
+    env = f"STT_API_KEY={get(a.stt_key_name)}\nTELEGRAM_BOT_TOKEN={tg}\n"
+    try:
+        chat = get(a.chat_token_name).strip()
+    except KeyError:
+        chat = ""
+        print(f"mksecrets: no {a.chat_token_name} in the stash, CHAT_BOT_TOKEN not written")
+    if chat and chat == tg:
+        print(f"mksecrets: {a.chat_token_name} is the Paseka channel's own token, CHAT_BOT_TOKEN not written")
+    elif chat:
+        env += f"CHAT_BOT_TOKEN={chat}\n"
+    write(a.live / ".env", env)
     client = json.loads(get(a.oauth_client_name))
     client = client.get("web") or client.get("installed") or client
     tok = json.loads(get(a.oauth_token_name))

@@ -33,5 +33,16 @@
   "telegram_parse_mode": "HTML",
   "live": false,
 
-  "on_finish_command": null
+  "on_finish_command": null,
+
+  "assistant": {
+    "enabled": false,
+    "meet_chat": true,
+    "wake_words": ["recorder", "bot"],
+    "token_env": "TELEGRAM_BOT_TOKEN",
+    "token_conflicts_with": [],
+    "chats": [],
+    "private_users": [],
+    "extra_files": []
+  }
 }
